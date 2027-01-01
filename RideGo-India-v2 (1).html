@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>RideGo India — Live Passenger & Captain App</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" rel="stylesheet">
+  <!-- Razorpay Live Checkout -->
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <!-- Firebase Compat SDK -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; }
+    .screen { display: none; }
+    .screen.active { display: flex; flex-direction: column; }
+    .pulse-ring { animation: pulse 1.8s infinite; }
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.7); }
+      70% { box-shadow: 0 0 0 14px rgba(250, 204, 21, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0); }
+    }
+    .toggle-checkbox:checked + .toggle-label { background-color: #22c55e; }
+    .toggle-checkbox:checked + .toggle-label .toggle-dot { transform: translateX(24px); }
+    .toggle-dot { transition: transform 0.25s ease; }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-0 sm:p-4">
+
+  <div class="w-full max-w-md min-h-screen sm:min-h-[820px] sm:max-h-[92vh] bg-slate-950 text-white sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col border border-slate-800 relative">
+
+    <div id="toast" class="hidden fixed sm:absolute top-4 left-4 right-4 z-50 px-4 py-3 rounded-xl text-xs font-bold shadow-xl flex items-center gap-2"></div>
+
+    <!-- SCREEN 1: ROLE SELECTION -->
+    <div id="screen-role" class="screen active flex-1 p-6 justify-between bg-gradient-to-b from-slate-900 via-slate-950 to-slate-950">
+      <div>
+        <div class="flex items-center gap-3 mt-4 mb-8">
+          <div class="w-12 h-12 rounded-2xl bg-yellow-400 text-slate-950 flex items-center justify-center text-2xl font-black shadow-lg shadow-yellow-400/20">
+            <i class="fa-solid fa-bolt"></i>
+          </div>
+          <div>
+            <h1 class="text-2xl font-extrabold tracking-tight">RideGo <span class="text-yellow-400">India</span></h1>
+            <p class="text-xs text-slate-400">Live Mode • Firebase + Razorpay</p>
+          </div>
+        </div>
+
+        <h2 class="text-xl font-bold mb-2">Aap kaise continue karna chahte hain?</h2>
+        <p class="text-sm text-slate-400 mb-6">Apna role select karein aur live ride system use karein.</p>
+
+        <div class="space-y-4">
+          <button onclick="selectRole('passenger')" class="w-full text-left p-5 rounded-2xl bg-slate-900 border border-slate-800 hover:border-yellow-400 transition group">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-4">
+                <div class="w-14 h-14 rounded-2xl bg-yellow-400/15 text-yellow-400 flex items-center justify-center text-2xl">
+                  <i class="fa-solid fa-person-walking-luggage"></i>
+                </div>
+                <div>
+                  <div class="text-lg font-bold group-hover:text-yellow-400 transition">Passenger</div>
+                  <div class="text-xs text-slate-400 mt-0.5">Bike, Auto ya Cab live book karein</div>
+                </div>
+              </div>
+              <i class="fa-solid fa-chevron-right text-slate-500 group-hover:text-yellow-400"></i>
+            </div>
+          </button>
+
+          <button onclick="selectRole('driver')" class="w-full text-left p-5 rounded-2xl bg-slate-900 border border-slate-800 hover:border-emerald-400 transition group">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-4">
+                <div class="w-14 h-14 rounded-2xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center text-2xl">
+                  <i class="fa-solid fa-motorcycle"></i>
+                </div>
+                <div>
+                  <div class="text-lg font-bold group-hover:text-emerald-400 transition">Driver (Captain)</div>
+                  <div class="text-xs text-slate-400 mt-0.5">Min ₹100 Live Razorpay • ₹5 accept fee</div>
+                </div>
+              </div>
+              <i class="fa-solid fa-chevron-right text-slate-500 group-hover:text-emerald-400"></i>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <div id="config-warning" class="mt-6 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200">
+        <b>Setup status:</b> <span id="config-status-text">Checking Firebase & Worker config...</span>
+      </div>
+    </div>
+
+    <!-- SCREEN 2: PASSENGER LOGIN (No OTP gateway) -->
+    <div id="screen-passenger-login" class="screen flex-1 p-6 bg-slate-950">
+      <button onclick="showScreen('screen-role')" class="self-start text-slate-400 hover:text-white mb-6 text-sm flex items-center gap-2">
+        <i class="fa-solid fa-arrow-left"></i> Back
+      </button>
+      <div class="w-12 h-12 rounded-2xl bg-yellow-400/15 text-yellow-400 flex items-center justify-center text-xl mb-4">
+        <i class="fa-solid fa-user"></i>
+      </div>
+      <h2 class="text-2xl font-bold mb-1">Passenger Login</h2>
+      <p class="text-sm text-slate-400 mb-6">Naam aur mobile number daalein. Ride book karne par dashboard par automatic OTP show hoga.</p>
+
+      <div class="space-y-4">
+        <div>
+          <label class="text-xs text-slate-400 mb-1 block">Full Name</label>
+          <input id="p-login-name" type="text" placeholder="e.g. Rahul Sharma" class="w-full px-4 py-3.5 rounded-xl bg-slate-900 border border-slate-800 focus:border-yellow-400 outline-none text-sm" />
+        </div>
+        <div>
+          <label class="text-xs text-slate-400 mb-1 block">Mobile Number</label>
+          <input id="p-login-phone" type="tel" maxlength="10" placeholder="10-digit mobile number" class="w-full px-4 py-3.5 rounded-xl bg-slate-900 border border-slate-800 focus:border-yellow-400 outline-none text-sm" />
+        </div>
+        <button onclick="loginPassenger()" class="w-full py-3.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-bold text-sm transition mt-2">
+          Continue as Passenger <i class="fa-solid fa-arrow-right ml-1"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- SCREEN 3: DRIVER LOGIN (No OTP gateway) -->
+    <div id="screen-driver-login" class="screen flex-1 p-6 bg-slate-950 overflow-y-auto">
+      <button onclick="showScreen('screen-role')" class="self-start text-slate-400 hover:text-white mb-6 text-sm flex items-center gap-2">
+        <i class="fa-solid fa-arrow-left"></i> Back
+      </button>
+      <div class="w-12 h-12 rounded-2xl bg-emerald-500/15 text-emerald-400 flex items-center justify-center text-xl mb-4">
+        <i class="fa-solid fa-id-card"></i>
+      </div>
+      <h2 class="text-2xl font-bold mb-1">Driver (Captain) Login</h2>
+      <p class="text-sm text-slate-400 mb-6">Account Firebase mein save hoga.</p>
+
+      <div class="space-y-4">
+        <div>
+          <label class="text-xs text-slate-400 mb-1 block">Captain Full Name</label>
+          <input id="d-login-name" type="text" placeholder="e.g. Amit Kumar" class="w-full px-4 py-3.5 rounded-xl bg-slate-900 border border-slate-800 focus:border-emerald-400 outline-none text-sm" />
+        </div>
+        <div>
+          <label class="text-xs text-slate-400 mb-1 block">Mobile Number</label>
+          <input id="d-login-phone" type="tel" maxlength="10" placeholder="10-digit mobile number" class="w-full px-4 py-3.5 rounded-xl bg-slate-900 border border-slate-800 focus:border-emerald-400 outline-none text-sm" />
+        </div>
+        <div>
+          <label class="text-xs text-slate-400 mb-1 block">Vehicle Number</label>
+          <input id="d-login-vehicle" type="text" placeholder="e.g. KL 11 AB 1234" class="w-full px-4 py-3.5 rounded-xl bg-slate-900 border border-slate-800 focus:border-emerald-400 outline-none text-sm uppercase" />
+        </div>
+        <div>
+          <label class="text-xs text-slate-400 mb-1 block">Vehicle Type</label>
+          <select id="d-login-type" class="w-full px-4 py-3.5 rounded-xl bg-slate-900 border border-slate-800 focus:border-emerald-400 outline-none text-sm">
+            <option value="Bike">Bike</option>
+            <option value="Auto">Auto</option>
+            <option value="Cab">Cab</option>
+          </select>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 space-y-1">
+          <div class="font-bold"><i class="fa-solid fa-wallet mr-1"></i> Captain Plan Rules:</div>
+          <div>• Minimum Deposit: <b>₹100</b> (Razorpay Live)</div>
+          <div>• Platform Fee: <b>₹5 per ride</b> (Ride <b>ACCEPT</b> karne par cut)</div>
+          <div>• Wallet mein <b>₹5 se kam</b> hone par automatic <b>OFFLINE</b></div>
+        </div>
+
+        <button onclick="loginDriver()" class="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition mt-2">
+          Login / Register Captain <i class="fa-solid fa-arrow-right ml-1"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- SCREEN 4: PASSENGER DASHBOARD -->
+    <div id="screen-passenger" class="screen flex-1 bg-slate-950 overflow-y-auto">
+      <div class="p-4 bg-slate-900 border-b border-slate-800 flex items-center justify-between sticky top-0 z-20">
+        <div>
+          <div class="text-xs text-slate-400">Passenger Mode • Live</div>
+          <div id="p-header-name" class="font-bold text-sm">Passenger</div>
+        </div>
+        <button onclick="logout('passenger')" class="w-8 h-8 rounded-lg bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center text-xs">
+          <i class="fa-solid fa-right-from-bracket"></i>
+        </button>
+      </div>
+
+      <div class="p-4 space-y-4">
+        <div id="p-active-ride" class="hidden p-4 rounded-2xl bg-slate-900 border border-yellow-400/50 space-y-3"></div>
+
+        <div id="p-booking-card" class="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
+          <h3 class="font-bold text-base">Book Your Ride</h3>
+          <div class="space-y-3">
+            <div class="relative">
+              <i class="fa-solid fa-circle-dot text-emerald-400 absolute left-3.5 top-4 text-xs"></i>
+              <input id="p-pickup" type="text" placeholder="Pickup location" class="w-full pl-9 pr-4 py-3 rounded-xl bg-slate-950 border border-slate-800 focus:border-yellow-400 outline-none text-sm" />
+            </div>
+            <div class="relative">
+              <i class="fa-solid fa-location-dot text-rose-400 absolute left-3.5 top-4 text-xs"></i>
+              <input id="p-drop" type="text" placeholder="Drop location" class="w-full pl-9 pr-4 py-3 rounded-xl bg-slate-950 border border-slate-800 focus:border-yellow-400 outline-none text-sm" />
+            </div>
+            <div>
+              <div class="flex justify-between text-xs text-slate-400 mb-1">
+                <span>Distance</span>
+                <span id="p-km-label" class="text-yellow-400 font-bold">5 km</span>
+              </div>
+              <input id="p-distance" type="range" min="1" max="25" value="5" oninput="updateFareUI()" class="w-full accent-yellow-400" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <button onclick="selectVehicle('Bike')" id="veh-Bike" class="p-3 rounded-xl border border-yellow-400 bg-yellow-400/10 text-center transition">
+              <i class="fa-solid fa-motorcycle text-xl text-yellow-400"></i>
+              <div class="text-xs font-bold mt-1">Bike</div>
+              <div id="fare-Bike" class="text-xs text-slate-300 mt-0.5">₹55</div>
+            </button>
+            <button onclick="selectVehicle('Auto')" id="veh-Auto" class="p-3 rounded-xl border border-slate-800 bg-slate-950 text-center transition">
+              <i class="fa-solid fa-car-side text-xl text-slate-300"></i>
+              <div class="text-xs font-bold mt-1">Auto</div>
+              <div id="fare-Auto" class="text-xs text-slate-300 mt-0.5">₹90</div>
+            </button>
+            <button onclick="selectVehicle('Cab')" id="veh-Cab" class="p-3 rounded-xl border border-slate-800 bg-slate-950 text-center transition">
+              <i class="fa-solid fa-taxi text-xl text-slate-300"></i>
+              <div class="text-xs font-bold mt-1">Cab</div>
+              <div id="fare-Cab" class="text-xs text-slate-300 mt-0.5">₹145</div>
+            </button>
+          </div>
+
+          <button onclick="bookRide()" class="w-full py-3.5 rounded-xl bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-extrabold text-sm transition">
+            Book <span id="book-btn-veh">Bike</span> • <span id="book-btn-fare">₹55</span>
+          </button>
+        </div>
+
+        <div class="space-y-2">
+          <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Recent Rides</h4>
+          <div id="p-history" class="space-y-2 text-xs text-slate-400"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SCREEN 5: DRIVER DASHBOARD -->
+    <div id="screen-driver" class="screen flex-1 bg-slate-950 overflow-y-auto">
+      <div class="p-4 bg-slate-900 border-b border-slate-800 flex items-center justify-between sticky top-0 z-20">
+        <div>
+          <div class="text-xs text-emerald-400">Captain Mode • Live</div>
+          <div id="d-header-name" class="font-bold text-sm">Driver</div>
+        </div>
+        <button onclick="logout('driver')" class="w-8 h-8 rounded-lg bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center text-xs">
+          <i class="fa-solid fa-right-from-bracket"></i>
+        </button>
+      </div>
+
+      <div class="p-4 space-y-4">
+        <div class="p-4 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-between">
+          <div>
+            <div class="text-sm font-bold flex items-center gap-2">
+              <span id="d-status-dot" class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+              <span id="d-status-text">You are Offline</span>
+            </div>
+            <div id="d-status-sub" class="text-xs text-slate-400 mt-0.5">Balance ₹5 ya zyada hone par Online hon</div>
+          </div>
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input type="checkbox" id="d-online-toggle" onchange="toggleOnline()" class="sr-only toggle-checkbox">
+            <div class="toggle-label w-14 h-8 bg-slate-700 rounded-full flex items-center px-1 transition">
+              <div class="toggle-dot w-6 h-6 bg-white rounded-full shadow"></div>
+            </div>
+          </label>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div class="p-4 rounded-2xl bg-slate-900 border border-slate-800">
+            <div class="text-xs text-slate-400">Captain Wallet</div>
+            <div id="d-wallet-balance" class="text-2xl font-black text-emerald-400 mt-1">₹0</div>
+            <button onclick="openDepositModal()" class="mt-3 w-full py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition">
+              + Deposit (Razorpay)
+            </button>
+          </div>
+          <div class="p-4 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col justify-between">
+            <div>
+              <div class="text-xs text-slate-400">Today's Earnings</div>
+              <div id="d-earnings" class="text-2xl font-black text-yellow-400 mt-1">₹0</div>
+            </div>
+            <div class="text-xs text-slate-400 mt-2">
+              Completed: <span id="d-rides-count" class="text-white font-bold">0</span> rides
+            </div>
+          </div>
+        </div>
+
+        <div id="d-low-bal-banner" class="hidden p-3.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-xs text-rose-200 flex items-center justify-between gap-2">
+          <div>
+            <div class="font-bold"><i class="fa-solid fa-triangle-exclamation mr-1"></i> Low Wallet Balance (&lt; ₹5)</div>
+            <div>Auto-Offline active hai. Ride accept karne ke liye ₹100 deposit karein.</div>
+          </div>
+          <button onclick="openDepositModal()" class="px-3 py-1.5 rounded-lg bg-rose-500 text-white font-bold shrink-0">Recharge</button>
+        </div>
+
+        <div id="d-ride-area" class="space-y-3"></div>
+
+        <div class="space-y-2">
+          <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Wallet Transactions</h4>
+          <div id="d-wallet-history" class="space-y-2 text-xs"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- LIVE RAZORPAY DEPOSIT MODAL -->
+    <div id="modal-deposit" class="hidden fixed sm:absolute inset-0 bg-black/80 z-40 flex items-end sm:items-center justify-center p-0 sm:p-4">
+      <div class="w-full bg-slate-900 border border-slate-700 rounded-t-3xl sm:rounded-3xl p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center font-black text-sm">R</div>
+            <div>
+              <div class="font-bold text-sm">Razorpay Live Deposit</div>
+              <div class="text-[11px] text-slate-400">Minimum deposit ₹100 • Real Payment</div>
+            </div>
+          </div>
+          <button onclick="closeDepositModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+        </div>
+
+        <div>
+          <label class="text-xs text-slate-400 block mb-1">Enter Amount (₹)</label>
+          <input id="deposit-amount" type="number" min="100" value="100" class="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:border-blue-500 outline-none text-lg font-bold" />
+        </div>
+
+        <div class="flex gap-2">
+          <button onclick="setDepositAmt(100)" class="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold">₹100</button>
+          <button onclick="setDepositAmt(200)" class="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold">₹200</button>
+          <button onclick="setDepositAmt(500)" class="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold">₹500</button>
+        </div>
+
+        <button id="btn-rzp-pay" onclick="processLiveRazorpayDeposit()" class="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm transition flex items-center justify-center gap-2">
+          <i class="fa-solid fa-shield-halved"></i> Pay via Razorpay (Live)
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. APNA FIREBASE CONFIG AUR CLOUDFLARE WORKER URL YAHAN DAALEIN
+    // =========================================================================
+    const FIREBASE_CONFIG = {
+      apiKey: "YOUR_FIREBASE_API_KEY",
+      authDomain: "YOUR_PROJECT.firebaseapp.com",
+      databaseURL: "https://YOUR_PROJECT-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_PROJECT.appspot.com",
+      messagingSenderId: "YOUR_SENDER_ID",
+      appId: "YOUR_APP_ID"
+    };
+
+    const WORKER_URL = "https://YOUR-WORKER-NAME.YOUR-SUBDOMAIN.workers.dev";
+    // =========================================================================
+
+    const PLATFORM_FEE = 5;
+    const MIN_DEPOSIT = 100;
+
+    let db = null;
+    let selectedVehicle = 'Bike';
+    let currentPassenger = JSON.parse(localStorage.getItem('rg_passenger') || 'null');
+    let currentDriver = JSON.parse(localStorage.getItem('rg_driver') || 'null');
+    let currentDriverLive = null;
+    let activeRideUnsub = null;
+    let pendingRidesUnsub = null;
+
+    function isConfigured() {
+      return !FIREBASE_CONFIG.apiKey.includes("YOUR_") && !WORKER_URL.includes("YOUR-WORKER");
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const statusEl = document.getElementById('config-status-text');
+      if (isConfigured()) {
+        try {
+          firebase.initializeApp(FIREBASE_CONFIG);
+          db = firebase.database();
+          statusEl.textContent = "Firebase & Worker connected. Ready for Live Mode.";
+          document.getElementById('config-warning').className = "mt-6 p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-[11px] text-emerald-300";
+        } catch (e) {
+          statusEl.textContent = "Firebase error: " + e.message;
+        }
+      } else {
+        statusEl.textContent = "Pehle file ke andar FIREBASE_CONFIG aur WORKER_URL daalein.";
+      }
+    });
+
+    function showToast(msg, type = 'info') {
+      const el = document.getElementById('toast');
+      el.className = 'fixed sm:absolute top-4 left-4 right-4 z-50 px-4 py-3 rounded-xl text-xs font-bold shadow-xl flex items-center gap-2';
+      if (type === 'error') el.classList.add('bg-rose-600', 'text-white');
+      else if (type === 'success') el.classList.add('bg-emerald-600', 'text-white');
+      else el.classList.add('bg-yellow-400', 'text-slate-950');
+      el.innerHTML = `<span>${msg}</span>`;
+      el.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => el.classList.add('hidden'), 3500);
+    }
+
+    function showScreen(id) {
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+    }
+
+    function selectRole(role) {
+      if (!db) {
+        showToast('Pehle FIREBASE_CONFIG aur WORKER_URL configure karein!', 'error');
+        return;
+      }
+      if (role === 'passenger') {
+        if (currentPassenger) { showScreen('screen-passenger'); initPassengerSync(); }
+        else showScreen('screen-passenger-login');
+      } else {
+        if (currentDriver) { showScreen('screen-driver'); initDriverSync(); }
+        else showScreen('screen-driver-login');
+      }
+    }
+
+    function loginPassenger() {
+      const name = document.getElementById('p-login-name').value.trim();
+      const phone = document.getElementById('p-login-phone').value.trim();
+      if (!name || phone.length < 10) {
+        showToast('Naam aur 10-digit mobile number daalein!', 'error');
+        return;
+      }
+      currentPassenger = { id: 'p_' + phone, name, phone };
+      localStorage.setItem('rg_passenger', JSON.stringify(currentPassenger));
+      db.ref(`passengers/${currentPassenger.id}`).update({ name, phone, lastLogin: Date.now() });
+      showToast(`Welcome ${name}!`, 'success');
+      showScreen('screen-passenger');
+      initPassengerSync();
+    }
+
+    async function loginDriver() {
+      const name = document.getElementById('d-login-name').value.trim();
+      const phone = document.getElementById('d-login-phone').value.trim();
+      const vehicle = document.getElementById('d-login-vehicle').value.trim().toUpperCase();
+      const type = document.getElementById('d-login-type').value;
+      if (!name || phone.length < 10 || !vehicle) {
+        showToast('Sabhi details sahi se bharein!', 'error');
+        return;
+      }
+      const driverId = 'd_' + phone;
+      const snap = await db.ref(`drivers/${driverId}`).once('value');
+      if (!snap.exists()) {
+        await db.ref(`drivers/${driverId}`).set({
+          name, phone, vehicle, type,
+          wallet: 0,
+          isOnline: false,
+          earnings: 0,
+          ridesCount: 0
+        });
+      } else {
+        await db.ref(`drivers/${driverId}`).update({ name, phone, vehicle, type });
+      }
+      currentDriver = { id: driverId, name, phone, vehicle, type };
+      localStorage.setItem('rg_driver', JSON.stringify(currentDriver));
+      showToast(`Welcome Captain ${name}!`, 'success');
+      showScreen('screen-driver');
+      initDriverSync();
+    }
+
+    function logout(role) {
+      if (role === 'passenger') {
+        localStorage.removeItem('rg_passenger');
+        currentPassenger = null;
+      } else {
+        localStorage.removeItem('rg_driver');
+        currentDriver = null;
+      }
+      showScreen('screen-role');
+    }
+
+    // FARE CALCULATION
+    function calcFare(vehicle, km) {
+      if (vehicle === 'Bike') return 20 + km * 7;
+      if (vehicle === 'Auto') return 30 + km * 12;
+      return 50 + km * 19;
+    }
+
+    function updateFareUI() {
+      const km = parseInt(document.getElementById('p-distance').value);
+      document.getElementById('p-km-label').textContent = `${km} km`;
+      ['Bike', 'Auto', 'Cab'].forEach(v => {
+        document.getElementById(`fare-${v}`).textContent = `₹${calcFare(v, km)}`;
+      });
+      document.getElementById('book-btn-veh').textContent = selectedVehicle;
+      document.getElementById('book-btn-fare').textContent = `₹${calcFare(selectedVehicle, km)}`;
+    }
+
+    function selectVehicle(v) {
+      selectedVehicle = v;
+      ['Bike', 'Auto', 'Cab'].forEach(type => {
+        const btn = document.getElementById(`veh-${type}`);
+        btn.className = (type === v)
+          ? 'p-3 rounded-xl border border-yellow-400 bg-yellow-400/10 text-center transition'
+          : 'p-3 rounded-xl border border-slate-800 bg-slate-950 text-center transition';
+      });
+      updateFareUI();
+    }
+
+    // ==================== PASSENGER REAL-TIME SYNC ====================
+    function initPassengerSync() {
+      document.getElementById('p-header-name').textContent = currentPassenger.name;
+      updateFareUI();
+
+      db.ref('rides').orderByChild('passengerId').equalTo(currentPassenger.id).on('value', snap => {
+        const val = snap.val() || {};
+        const rides = Object.entries(val).map(([id, r]) => ({ id, ...r })).sort((a, b) => b.createdAt - a.createdAt);
+        const active = rides.find(r => r.status === 'pending' || r.status === 'accepted' || r.status === 'ongoing');
+        const completed = rides.filter(r => r.status === 'completed');
+
+        renderPassengerActive(active);
+        renderPassengerHistory(completed);
+      });
+    }
+
+    function bookRide() {
+      const pickup = document.getElementById('p-pickup').value.trim();
+      const drop = document.getElementById('p-drop').value.trim();
+      const km = parseInt(document.getElementById('p-distance').value);
+      if (!pickup || !drop) {
+        showToast('Pickup aur Drop location daalein!', 'error');
+        return;
+      }
+      const otp = Math.floor(1000 + Math.random() * 9000).toString();
+      const rideRef = db.ref('rides').push();
+      rideRef.set({
+        passengerId: currentPassenger.id,
+        passengerName: currentPassenger.name,
+        passengerPhone: currentPassenger.phone,
+        pickup, drop, km,
+        vehicle: selectedVehicle,
+        fare: calcFare(selectedVehicle, km),
+        otp,
+        status: 'pending',
+        driverId: null,
+        driverName: null,
+        driverVehicle: null,
+        createdAt: Date.now()
+      });
+      showToast('Ride booked! Aapka OTP dashboard par show ho raha hai.', 'success');
+    }
+
+    function cancelRide(rideId) {
+      db.ref(`rides/${rideId}`).update({ status: 'cancelled' });
+      showToast('Ride cancelled', 'info');
+    }
+
+    function renderPassengerActive(r) {
+      const activeBox = document.getElementById('p-active-ride');
+      const bookCard = document.getElementById('p-booking-card');
+
+      if (!r) {
+        bookCard.classList.remove('hidden');
+        activeBox.classList.add('hidden');
+        return;
+      }
+
+      bookCard.classList.add('hidden');
+      activeBox.classList.remove('hidden');
+
+      if (r.status === 'pending') {
+        activeBox.innerHTML = `
+          <div class="flex justify-between items-start gap-2">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-full bg-yellow-400 text-slate-950 flex items-center justify-center pulse-ring shrink-0">
+                <i class="fa-solid fa-magnifying-glass"></i>
+              </div>
+              <div>
+                <div class="font-bold text-sm">Finding Captain...</div>
+                <div class="text-xs text-slate-400">${r.pickup} → ${r.drop}</div>
+                <div class="text-xs text-yellow-400 font-bold">${r.vehicle} • ₹${r.fare}</div>
+              </div>
+            </div>
+            <div class="px-3 py-1.5 rounded-xl bg-yellow-400 text-slate-950 text-center shrink-0">
+              <div class="text-[10px] font-bold">OTP</div>
+              <div class="text-lg font-black leading-none">${r.otp}</div>
+            </div>
+          </div>
+          <div class="text-[11px] text-slate-300 bg-slate-950 p-2.5 rounded-lg">Driver aane ke baad unko ye <b>OTP (${r.otp})</b> dein. Galat OTP par ride start nahi hogi.</div>
+          <button onclick="cancelRide('${r.id}')" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-rose-400 font-bold text-xs">Cancel Ride</button>
+        `;
+      } else if (r.status === 'accepted') {
+        activeBox.innerHTML = `
+          <div class="flex justify-between items-start">
+            <div>
+              <div class="text-xs text-emerald-400 font-bold">Captain Assigned!</div>
+              <div class="font-bold text-base mt-0.5">${r.driverName} (${r.driverVehicle})</div>
+              <div class="text-xs text-slate-400">${r.pickup} → ${r.drop}</div>
+            </div>
+            <div class="px-3 py-1.5 rounded-xl bg-yellow-400 text-slate-950 text-center">
+              <div class="text-[10px] font-bold">OTP</div>
+              <div class="text-lg font-black leading-none">${r.otp}</div>
+            </div>
+          </div>
+          <div class="text-xs text-slate-400 bg-slate-950 p-2.5 rounded-lg">Captain ko ye OTP batayein ride start karne ke liye. Fare: <b class="text-white">₹${r.fare}</b></div>
+        `;
+      } else if (r.status === 'ongoing') {
+        activeBox.innerHTML = `
+          <div class="text-emerald-400 font-bold text-sm"><i class="fa-solid fa-route mr-1"></i> Ride in Progress</div>
+          <div class="text-xs text-slate-300">${r.pickup} → ${r.drop}</div>
+          <div class="text-xs text-slate-400">Captain: ${r.driverName} • Fare: <b class="text-white">₹${r.fare}</b></div>
+        `;
+      }
+    }
+
+    function renderPassengerHistory(list) {
+      const histEl = document.getElementById('p-history');
+      if (!list.length) {
+        histEl.innerHTML = `<div class="p-3 rounded-xl bg-slate-900 border border-slate-800 text-center">Abhi koi completed ride nahi hai.</div>`;
+        return;
+      }
+      histEl.innerHTML = list.slice(0, 5).map(h => `
+        <div class="p-3 rounded-xl bg-slate-900 border border-slate-800 flex justify-between items-center">
+          <div>
+            <div class="font-bold text-slate-200">${h.pickup} → ${h.drop}</div>
+            <div class="text-[11px] text-slate-400">${h.vehicle}</div>
+          </div>
+          <div class="font-bold text-yellow-400">₹${h.fare}</div>
+        </div>
+      `).join('');
+    }
+
+    // ==================== DRIVER REAL-TIME SYNC ====================
+    function initDriverSync() {
+      document.getElementById('d-header-name').textContent = `${currentDriver.name} • ${currentDriver.vehicle}`;
+
+      // Watch driver's own profile & wallet
+      db.ref(`drivers/${currentDriver.id}`).on('value', snap => {
+        currentDriverLive = snap.val() || { wallet: 0, isOnline: false, earnings: 0, ridesCount: 0, transactions: {} };
+
+        // Enforce Auto-Offline rule in DB if wallet < 5
+        if (Number(currentDriverLive.wallet || 0) < PLATFORM_FEE && currentDriverLive.isOnline) {
+          db.ref(`drivers/${currentDriver.id}/isOnline`).set(false);
+          currentDriverLive.isOnline = false;
+        }
+        renderDriverHeader();
+      });
+
+      // Watch all rides for pending requests or this driver's active ride
+      db.ref('rides').on('value', snap => {
+        const val = snap.val() || {};
+        const allRides = Object.entries(val).map(([id, r]) => ({ id, ...r }));
+        const myActive = allRides.find(r => r.driverId === currentDriver.id && (r.status === 'accepted' || r.status === 'ongoing'));
+        const pending = allRides.filter(r => r.status === 'pending').sort((a, b) => b.createdAt - a.createdAt);
+        renderDriverRideArea(myActive, pending);
+      });
+    }
+
+    function renderDriverHeader() {
+      const d = currentDriverLive;
+      const wallet = Number(d.wallet || 0);
+      document.getElementById('d-wallet-balance').textContent = `₹${wallet}`;
+      document.getElementById('d-earnings').textContent = `₹${d.earnings || 0}`;
+      document.getElementById('d-rides-count').textContent = d.ridesCount || 0;
+
+      document.getElementById('d-online-toggle').checked = !!d.isOnline;
+
+      const dot = document.getElementById('d-status-dot');
+      const txt = document.getElementById('d-status-text');
+      const sub = document.getElementById('d-status-sub');
+      const banner = document.getElementById('d-low-bal-banner');
+
+      if (wallet < PLATFORM_FEE) banner.classList.remove('hidden');
+      else banner.classList.add('hidden');
+
+      if (d.isOnline) {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+        txt.textContent = 'You are Online';
+        sub.textContent = 'Live ride requests aa rahi hain';
+      } else {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
+        txt.textContent = 'You are Offline';
+        sub.textContent = wallet < PLATFORM_FEE ? 'Auto-Offline: ₹5 se kam balance' : 'Ride lene ke liye Online hon';
+      }
+
+      const txEl = document.getElementById('d-wallet-history');
+      const txList = Object.values(d.transactions || {}).reverse();
+      if (!txList.length) {
+        txEl.innerHTML = `<div class="p-3 rounded-xl bg-slate-900 border border-slate-800 text-center text-slate-400">Koi transaction nahi hai.</div>`;
+      } else {
+        txEl.innerHTML = txList.slice(0, 6).map(t => `
+          <div class="p-3 rounded-xl bg-slate-900 border border-slate-800 flex justify-between items-center">
+            <div>
+              <div class="font-semibold text-slate-200">${t.title}</div>
+              <div class="text-[11px] text-slate-400">${t.time ? new Date(t.time).toLocaleString() : ''}</div>
+            </div>
+            <div class="font-bold ${t.amount >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${t.amount >= 0 ? '+' : ''}₹${t.amount}</div>
+          </div>
+        `).join('');
+      }
+    }
+
+    function renderDriverRideArea(myActive, pendingList) {
+      const area = document.getElementById('d-ride-area');
+      const isOnline = currentDriverLive && currentDriverLive.isOnline;
+
+      if (myActive && myActive.status === 'accepted') {
+        area.innerHTML = `
+          <div class="p-4 rounded-2xl bg-slate-900 border border-yellow-400 space-y-3">
+            <div class="text-xs text-yellow-400 font-bold">Pickup Passenger (${myActive.passengerName})</div>
+            <div class="text-xs text-slate-300">${myActive.pickup} → ${myActive.drop} • Fare: <b>₹${myActive.fare}</b></div>
+            <div class="flex gap-2">
+              <input id="d-otp-input" type="tel" maxlength="4" placeholder="Passenger se OTP lein" class="flex-1 px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 outline-none text-sm text-center font-bold tracking-widest" />
+              <button onclick="verifyOtpAndStart('${myActive.id}', '${myActive.otp}')" class="px-4 py-2.5 rounded-xl bg-yellow-400 text-slate-950 font-bold text-xs">Start Ride</button>
+            </div>
+          </div>
+        `;
+      } else if (myActive && myActive.status === 'ongoing') {
+        area.innerHTML = `
+          <div class="p-4 rounded-2xl bg-slate-900 border border-emerald-400 space-y-3">
+            <div class="text-xs text-emerald-400 font-bold"><i class="fa-solid fa-route mr-1"></i> Ongoing Ride</div>
+            <div class="text-xs text-slate-300">${myActive.pickup} → ${myActive.drop}</div>
+            <button onclick="completeRide('${myActive.id}', ${myActive.fare})" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm">Complete Ride ✓ (Collect ₹${myActive.fare})</button>
+          </div>
+        `;
+      } else if (pendingList.length > 0) {
+        if (!isOnline) {
+          area.innerHTML = `<div class="p-4 rounded-2xl bg-slate-900 border border-slate-800 text-xs text-slate-400 text-center">${pendingList.length} ride request pending hai. Dekhne ke liye <b>Online</b> hon.</div>`;
+        } else {
+          const r = pendingList[0];
+          area.innerHTML = `
+            <div class="p-4 rounded-2xl bg-slate-900 border-2 border-emerald-400 space-y-3">
+              <div class="flex justify-between items-center">
+                <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 text-[10px] font-bold uppercase">New Live Ride Request</span>
+                <span class="text-lg font-black text-yellow-400">₹${r.fare}</span>
+              </div>
+              <div class="space-y-1 text-xs">
+                <div><i class="fa-solid fa-circle-dot text-emerald-400 mr-1.5"></i> ${r.pickup}</div>
+                <div><i class="fa-solid fa-location-dot text-rose-400 mr-1.5"></i> ${r.drop}</div>
+                <div class="text-slate-400 pt-1">Passenger: <b>${r.passengerName}</b> • ${r.km} km • ${r.vehicle}</div>
+              </div>
+              <button onclick="acceptRide('${r.id}')" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs">Accept Ride (-₹5 Fee)</button>
+            </div>
+          `;
+        }
+      } else {
+        area.innerHTML = `<div class="p-4 rounded-2xl bg-slate-900 border border-slate-800 text-xs text-slate-400 text-center">Abhi koi active ride nahi hai.</div>`;
+      }
+    }
+
+    function toggleOnline() {
+      const checkbox = document.getElementById('d-online-toggle');
+      const wallet = Number(currentDriverLive?.wallet || 0);
+      if (checkbox.checked) {
+        if (wallet < PLATFORM_FEE) {
+          checkbox.checked = false;
+          db.ref(`drivers/${currentDriver.id}/isOnline`).set(false);
+          showToast('Wallet mein ₹5 se kam hai! Pehle ₹100 deposit karein.', 'error');
+          openDepositModal();
+          return;
+        }
+        db.ref(`drivers/${currentDriver.id}/isOnline`).set(true);
+        showToast('Aap ab ONLINE hain!', 'success');
+      } else {
+        db.ref(`drivers/${currentDriver.id}/isOnline`).set(false);
+        showToast('Aap OFFLINE ho gaye.', 'info');
+      }
+    }
+
+    // Atomic wallet deduction (-₹5) on ACCEPT RIDE
+    async function acceptRide(rideId) {
+      const driverRef = db.ref(`drivers/${currentDriver.id}`);
+      const txResult = await driverRef.transaction(d => {
+        if (!d) return d;
+        const w = Number(d.wallet || 0);
+        if (w < PLATFORM_FEE) {
+          d.isOnline = false;
+          return; // abort
+        }
+        d.wallet = w - PLATFORM_FEE;
+        if (d.wallet < PLATFORM_FEE) d.isOnline = false;
+        d.transactions = d.transactions || {};
+        d.transactions[`tx_${Date.now()}`] = {
+          title: `Platform Fee (Accepted Ride)`,
+          amount: -PLATFORM_FEE,
+          time: new Date().toISOString()
+        };
+        return d;
+      });
+
+      if (!txResult.committed) {
+        showToast('Wallet mein ₹5 se kam balance hai! Ride accept nahi hogi.', 'error');
+        openDepositModal();
+        return;
+      }
+
+      await db.ref(`rides/${rideId}`).update({
+        status: 'accepted',
+        driverId: currentDriver.id,
+        driverName: currentDriver.name,
+        driverVehicle: currentDriver.vehicle
+      });
+      showToast('Ride Accepted! ₹5 platform fee wallet se cut ho gaya.', 'success');
+    }
+
+    function verifyOtpAndStart(rideId, realOtp) {
+      const entered = document.getElementById('d-otp-input').value.trim();
+      if (entered !== String(realOtp)) {
+        showToast('Galat OTP! Wrong OTP par ride start nahi hogi.', 'error');
+        return;
+      }
+      db.ref(`rides/${rideId}`).update({ status: 'ongoing' });
+      showToast('OTP Verified! Ride Started.', 'success');
+    }
+
+    async function completeRide(rideId, fare) {
+      await db.ref(`rides/${rideId}`).update({ status: 'completed', completedAt: Date.now() });
+      const driverRef = db.ref(`drivers/${currentDriver.id}`);
+      await driverRef.transaction(d => {
+        if (!d) return d;
+        d.earnings = Number(d.earnings || 0) + Number(fare);
+        d.ridesCount = Number(d.ridesCount || 0) + 1;
+        return d;
+      });
+      showToast(`Ride Completed! ₹${fare} earnings mein add hua.`, 'success');
+    }
+
+    // ==================== LIVE RAZORPAY CHECKOUT ====================
+    function openDepositModal() {
+      document.getElementById('modal-deposit').classList.remove('hidden');
+    }
+    function closeDepositModal() {
+      document.getElementById('modal-deposit').classList.add('hidden');
+    }
+    function setDepositAmt(val) {
+      document.getElementById('deposit-amount').value = val;
+    }
+
+    async function processLiveRazorpayDeposit() {
+      const amt = parseInt(document.getElementById('deposit-amount').value);
+      if (isNaN(amt) || amt < MIN_DEPOSIT) {
+        showToast(`Minimum deposit ₹${MIN_DEPOSIT} hai!`, 'error');
+        return;
+      }
+      const btn = document.getElementById('btn-rzp-pay');
+      btn.disabled = true;
+      btn.textContent = 'Creating Order...';
+
+      try {
+        const res = await fetch(`${WORKER_URL}/create-order`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ amount: amt, driverId: currentDriver.id })
+        });
+        const order = await res.json();
+        if (!res.ok) throw new Error(order.error || 'Order create failed');
+
+        const options = {
+          key: order.keyId,
+          amount: order.amount,
+          currency: order.currency,
+          name: 'RideGo India',
+          description: 'Captain Wallet Deposit',
+          order_id: order.orderId,
+          prefill: {
+            name: currentDriver.name,
+            contact: currentDriver.phone
+          },
+          theme: { color: '#2563eb' },
+          handler: async function (response) {
+            const vRes = await fetch(`${WORKER_URL}/verify-payment`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+                driverId: currentDriver.id,
+                amountInr: amt
+              })
+            });
+            const vData = await vRes.json();
+            if (vRes.ok && vData.ok) {
+              closeDepositModal();
+              showToast(`₹${amt} successfully wallet mein add ho gaya!`, 'success');
+            } else {
+              showToast(vData.error || 'Payment verify failed!', 'error');
+            }
+          }
+        };
+
+        const rzp = new Razorpay(options);
+        rzp.open();
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fa-solid fa-shield-halved"></i> Pay via Razorpay (Live)';
+      }
+    }
+  </script>
+</body>
+</html>
